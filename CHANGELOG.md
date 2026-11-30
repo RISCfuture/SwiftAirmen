@@ -1,5 +1,16 @@
 # Change Log
 
+## [4.0.2] - 2026-11-29
+
+### Fixed
+
+- Downloads on Apple platforms finish again. The archive was read through
+  `URLSession.bytes(for:)` one byte at a time (about 0.15 MB/s), so the FAA
+  server dropped the connection partway through and the download failed with
+  "The network connection was lost." Downloads now stream to disk at full
+  speed, without holding the archive in memory, and still report progress in
+  bytes.
+
 ## [4.0.1] - 2026-11-05
 
 ### Changed
