@@ -55,12 +55,11 @@
         received: downloadTask.countOfBytesReceived,
         expected: downloadTask.countOfBytesExpectedToReceive
       )
-      do {
+      let outcome = Result {
         try validate(downloadTask)
         try moveIntoPlace(location)
-      } catch {
-        state.withLock { $0.outcome = .failure(error) }
       }
+      state.withLock { $0.outcome = outcome }
     }
 
     func urlSession(
@@ -75,11 +74,11 @@
     private func report(received: Int64, expected: Int64) {
       guard let progress else { return }
       if expected > 0 {
-        progress.setTotalCount(Int(expected))
+        progress.setTotalCount(Int(clamping: expected))
         progress.totalByteCount = UInt64(expected)
       }
-      progress.setCompletedCount(Int(received))
-      progress.completedByteCount = UInt64(received)
+      progress.setCompletedCount(Int(clamping: received))
+      progress.completedByteCount = UInt64(clamping: received)
     }
 
     private func validate(_ task: URLSessionDownloadTask) throws {
@@ -98,7 +97,8 @@
 
     private struct State {
       var continuation: CheckedContinuation<Void, any Error>?
-      var outcome: Result<Void, any Error> = .success(())
+      // Fails closed if the task completes without delivering a file.
+      var outcome: Result<Void, any Error> = .failure(URLError(.badServerResponse))
       var reportedByteCount: Int64 = 0
     }
   }
