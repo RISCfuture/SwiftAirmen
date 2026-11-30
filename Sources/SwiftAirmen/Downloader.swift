@@ -30,10 +30,11 @@ public class Downloader {
   // One session for the life of the process: with the libcurl that Ubuntu 26.04
   // ships, FoundationNetworking aborts when a session that has made a request is
   // deallocated, whether or not it was invalidated first.
-  private static let session = URLSession(configuration: .ephemeral)
+  private static let sharedSession = URLSession(configuration: .ephemeral)
 
   private let date: Date
   let workingDirectory: URL
+  let session: URLSession
 
   /**
    Creates a new instance that will download airmen data for a given date.
@@ -44,11 +45,16 @@ public class Downloader {
    - Parameter workingDirectory: The directory the file will be downloaded and
    unzipped to. Defaults to a temporary directory.
    */
-  public init(
+  public convenience init(
     date: Date? = nil,
     workingDirectory: URL? = nil
   ) throws {
+    try self.init(date: date, workingDirectory: workingDirectory, session: Self.sharedSession)
+  }
+
+  init(date: Date?, workingDirectory: URL?, session: URLSession) throws {
     self.date = date ?? Date()
+    self.session = session
     self.workingDirectory =
       try workingDirectory
       ?? FileManager.default.url(
@@ -57,6 +63,14 @@ public class Downloader {
         appropriateFor: FileManager.default.temporaryDirectory,
         create: true
       )
+  }
+
+  static func validate(_ response: URLResponse, for request: URLRequest) throws {
+    guard let httpResponse = response as? HTTPURLResponse,
+      httpResponse.statusCode / 100 == 2
+    else {
+      throw Errors.networkError(request: request, response: response)
+    }
   }
 
   func dataURL() -> URL {
@@ -103,65 +117,46 @@ public class Downloader {
 
   private func _download(progress: ProgressManager?) async throws -> URL {
     let request = URLRequest(url: dataURL())
-    let data = try await fetch(request, progress: progress)
-
-    try data.write(to: zipfileLocation())
+    try await fetch(request, to: zipfileLocation(), progress: progress)
     progress?.finish()
     return zipfileLocation()
   }
 
-  private func validate(_ response: URLResponse, for request: URLRequest) throws -> HTTPURLResponse
-  {
-    guard let httpResponse = response as? HTTPURLResponse else {
-      throw Errors.networkError(request: request, response: response)
-    }
-    guard httpResponse.statusCode / 100 == 2 else {
-      throw Errors.networkError(request: request, response: response)
-    }
-    return httpResponse
-  }
-
-  // `URLSession.bytes(for:)` isn’t available in FoundationNetworking, so Linux falls back to a
-  // single-shot download without incremental progress.
   #if canImport(Darwin)
-    private func fetch(_ request: URLRequest, progress: ProgressManager?) async throws -> Data {
-      let (bytes, response) = try await Self.session.bytes(for: request)
-      let httpResponse = try validate(response, for: request)
-
-      let total = httpResponse.expectedContentLength
-      if total > 0 {
-        progress?.setTotalCount(Int(total))
-        progress?.totalByteCount = UInt64(total)
+    private func fetch(
+      _ request: URLRequest,
+      to destination: URL,
+      progress: ProgressManager?
+    ) async throws {
+      let task = session.downloadTask(with: request)
+      let delegate = DownloadDelegate(
+        request: request,
+        destination: destination,
+        progress: progress,
+        reportInterval: Self.progressReportInterval
+      )
+      task.delegate = delegate
+      try await withTaskCancellationHandler {
+        try await delegate.run(task)
+      } onCancel: {
+        task.cancel()
       }
-      var data = Data(capacity: Int(total))
-      var countAtLastReport = 0
-
-      // Reporting once per megabyte rather than once per byte keeps observing a
-      // multi-hundred-megabyte archive from costing an update per byte.
-      func report() {
-        countAtLastReport = data.count
-        progress?.setCompletedCount(data.count)
-        progress?.completedByteCount = UInt64(data.count)
-      }
-
-      for try await byte in bytes {
-        data.append(byte)
-        if data.count - countAtLastReport >= Self.progressReportInterval { report() }
-      }
-      if data.count != countAtLastReport { report() }
-      return data
     }
   #else
-    private func fetch(_ request: URLRequest, progress: ProgressManager?) async throws -> Data {
-      let (data, response) = try await Self.session.data(for: request)
-      _ = try validate(response, for: request)
+    private func fetch(
+      _ request: URLRequest,
+      to destination: URL,
+      progress: ProgressManager?
+    ) async throws {
+      let (data, response) = try await session.data(for: request)
+      try Self.validate(response, for: request)
       // One indivisible unit: without a streaming API there is nothing to
       // report until the whole body has arrived.
       progress?.totalByteCount = UInt64(data.count)
       progress?.completedByteCount = UInt64(data.count)
       progress?.setTotalCount(1)
       progress?.setCompletedCount(1)
-      return data
+      try data.write(to: destination)
     }
   #endif
 
