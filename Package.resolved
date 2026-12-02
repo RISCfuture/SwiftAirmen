@@ -1,5 +1,5 @@
 {
-  "originHash" : "74a216a64530100bbccc3af55e2966fa8d183c3637705a111fa675d058e8baa4",
+  "originHash" : "fe7763986eda8751fba4c27b6c4dc2e4a501e8071bb2d92d3685d28df62af181",
   "pins" : [
     {
       "identity" : "progress.swift",
@@ -69,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/weichsel/ZIPFoundation.git",
       "state" : {
-        "revision" : "22787ffb59de99e5dc1fbfe80b19c97a904ad48d",
-        "version" : "0.9.20"
+        "revision" : "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version" : "0.9.21"
       }
     }
   ],
