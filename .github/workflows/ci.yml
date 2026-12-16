@@ -5,16 +5,16 @@
 # (SF-0023) carries no lower availability annotation.
 #
 # Darwin: the macOS 27 SDK is only on the `xcode-27` image and the Minerva pools,
-# and the toolchain is selected with `maxim-lobanov/setup-xcode` rather than
-# `SwiftyLab/setup-swift`. The single Xcode 27 is picked with
-# `xcode-version: latest`. `macos-15` and `macos-26` cannot supply a macOS 27 SDK
-# at all, so those legs are gone.
+# and Swift comes from the Xcode that `maxim-lobanov/setup-xcode` selects. The
+# single Xcode 27 is picked with `xcode-version: 27`. `macos-15` and `macos-26`
+# cannot supply a macOS 27 SDK at all, so there are no legs on them.
 #
 # The Darwin tests execute macOS 27 code, so they run on the macOS 27 pool.
 #
-# Linux: `ProgressManager` is `@available(FoundationPreview 6.4)` in
-# swift-foundation, so it does not exist on the 6.3 toolchain. Only the Swift 6.4
-# Linux leg can build this package.
+# Linux: jobs run in the official `swift:6.4-noble` container. `ProgressManager`
+# is `@available(FoundationPreview 6.4)` in swift-foundation, so it does not
+# exist on the 6.3 toolchain. Only the Swift 6.4 Linux leg can build this
+# package.
 
 name: CI
 
@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   route:
-    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@1.1.0
+    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@404aac45b615cb9e43e5b3cd14c38be4d23efafa
     permissions:
       contents: read
   tests-darwin:
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
-          xcode-version: latest
+          xcode-version: "27"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
@@ -57,18 +57,16 @@ jobs:
   tests-linux:
     name: Build and Test (Linux)
     runs-on: ubuntu-latest
+    container: swift:6.4-noble
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: SwiftyLab/setup-swift@v1.14.2
-        with:
-          swift-version: "6.4"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
           path: |
             .build
             ~/.cache/org.swift.swiftpm
-          key: swiftpm-test-ubuntu-latest-swift6.4-${{ hashFiles('Package.resolved') }}
+          key: swiftpm-test-swift-6.4-noble-${{ hashFiles('Package.resolved') }}
       - name: Build
         run: swift build -v
       - name: Test
@@ -76,11 +74,9 @@ jobs:
   docs:
     name: Build Documentation
     runs-on: ubuntu-latest
+    container: swift:6.4-noble
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: SwiftyLab/setup-swift@v1.14.2
-        with:
-          swift-version: "6.4"
       - name: Cache SwiftPM build products
         uses: actions/cache@v6.1.0
         with:
@@ -88,7 +84,7 @@ jobs:
             .build
             ~/.cache/org.swift.swiftpm
             ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-docs-ubuntu-latest-swift6.4-${{ hashFiles('Package.resolved') }}
+          key: swiftpm-docs-swift-6.4-noble-${{ hashFiles('Package.resolved') }}
       - name: Build documentation
         run: |
           swift package \
